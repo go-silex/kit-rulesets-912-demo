@@ -1,0 +1,21 @@
+name: Synthetic product check
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    # A sample-only change deliberately has no product check on this test bench.
+    paths: ['round.txt', '.github/workflows/product-ci.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: product-validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the declared sample size in bytes
+        run: wc -c < samples/round.txt | cmp - round.txt
