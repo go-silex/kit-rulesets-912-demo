@@ -1,1 +1,1 @@
-cumulative scope control
+cumulative arithmetic control
