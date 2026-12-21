@@ -1,0 +1,56 @@
+name: Disposable merge trial
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Synthetic pull request number
+        required: true
+        type: string
+      head:
+        description: Exact reviewed fixture commit
+        required: true
+        type: string
+permissions: {}
+jobs:
+  trial:
+    if: >-
+      github.repository == 'go-silex/kit-rulesets-912-demo' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == vars.BENCH_OPERATOR && github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+      pull-requests: read
+    env:
+      PR: ${{ inputs.pr }}
+      HEAD_SHA: ${{ inputs.head }}
+    steps:
+      - name: Require an open same-repository fixture PR and the selected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          path="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          gh api "$path" | jq -e '
+            .state == "open" and .draft == false and .base.ref == "main" and
+            .base.sha == env.GITHUB_SHA and .head.repo.full_name == env.GITHUB_REPOSITORY and
+            .head.sha == env.HEAD_SHA and (.head.ref | startswith("trial/")) and
+            .changed_files > 0 and .changed_files <= 3'
+          gh api "$path/files" | jq -e '
+            length > 0 and all(.[]; (.status == "added" or .status == "modified") and
+            (.filename == "samples/sum.txt" or .filename == "samples/round.txt" or .filename == "round.txt"))'
+      # No checkout or execution of the proposed changes. The test App is scoped to this repo.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.BENCH_APP_CLIENT_ID }}
+          permission-contents: write
+          permission-pull-requests: read
+      - name: Submit the exact commit for GitHub's ruleset decision
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
+            -f sha="$HEAD_SHA" -f merge_method=merge --jq '{merged,sha,message}'
