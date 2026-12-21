@@ -1,1 +1,1 @@
-baseline arithmetic control
+cumulative scope control
